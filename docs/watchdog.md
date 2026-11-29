@@ -28,9 +28,10 @@ All commands below start with `hermes urgency watchdog`.
 
 `install`, `uninstall`, `pause`, `resume`, `observe` and `tick` return
 `SOURCE_DENIED` (field `context`) in a worker context, as
-[operator writes](runtime.md#operator-writes) do, so a monitored worker cannot
-pause, remove or feed its own watchdog, or spend its notice budget with a tick of
-its own. The reads stay available. The owned no-agent cron job's launcher runs
+[operator writes](runtime.md#operator-writes) do. These operator commands reject
+recognized Hermes worker contexts. This check is not an OS-level sandbox for
+other processes running as the same user. The reads stay available. The owned
+no-agent cron job's launcher runs
 `tick` without worker markers: the host does not bind its cron session marker for
 no-agent script jobs. The launcher inherits the scheduler's environment, so do not
 export `HERMES_KANBAN_DB` (or another marker) in the process that runs the Hermes
