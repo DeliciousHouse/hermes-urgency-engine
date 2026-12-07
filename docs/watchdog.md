@@ -97,7 +97,22 @@ prompts or exception text. Host session identity is not a Kanban task ID.
 Optional [Kanban synchronization](kanban.md) admits canonical worker/dependency
 facts on the existing tick.
 
-Tick timing: the owned launcher allows `plugins list` 60 seconds and the tick
+### Launcher behavior
+
+The launcher normally uses its current Python for both CLI calls. On Windows,
+if cron runs it under base Python, it uses `VIRTUAL_ENV\Scripts\python.exe` only
+when that executable exists and the same environment's `Lib\site-packages` is
+already on the launcher's Python import path. `VIRTUAL_ENV` alone is not enough.
+Both CLI calls disable lazy dependency installation.
+
+The launcher reads bytes from `plugins list --enabled --json` and starts a tick
+only when the listing succeeds and reports this plugin as enabled. A missing or
+disabled plugin exits quietly. Listing errors never start a tick. Launcher
+errors such as timeouts name `plugin listing` or `tick` on stderr without
+dumping captured output. A tick timeout does not establish whether the tick did
+any work before it timed out; check `health` and the incident records.
+
+Tick timing: the owned launcher allows the list command 60 seconds and the tick
 180 seconds, because one Hermes CLI start can take 20 seconds on Windows. It
 passes the tick a wall-clock cutoff 40 seconds before its own timeout
 (`URGENCY_ENGINE_TICK_DEADLINE`). The tick caps native Kanban collection waits
@@ -120,10 +135,8 @@ an 8-second budget to leave time for cleanup, flushing and the detector pass.
 This is not a guarantee that the tick finishes in 35 seconds. On a
 slow host that is usually too short for inventory: the tick records
 `SOURCE_TIMEOUT` and calls the same bounded detector pass without sync progress.
-The earlier launcher also gives `plugins list` only 20 seconds. After upgrading,
-run `hermes urgency watchdog install` once: it keeps the existing job and
-replaces the launcher if its bytes still match the install receipt. An edited
-launcher is never replaced and returns `INSTALL_CONFLICT`.
+That 35-second launcher also gives `plugins list` only 20 seconds. The v0.1.1
+portability fix does not change the 60-second/180-second limits or the reserve.
 
 With a 20-second CLI start, the 100-second collection budget can cover inventory
 for one binding and at least one detail. With several bindings, inventory alone
@@ -305,7 +318,9 @@ credentials. No delivery acknowledgement or exactly-once guarantee is claimed.
 4. Pause with `hermes urgency watchdog pause --request-id pause-1 --reason maintenance`.
    Resume with `hermes urgency watchdog resume --request-id resume-1 --reason ready`.
 5. Run `hermes urgency watchdog uninstall` before disabling or removing the plugin. After an upgrade,
-   run `hermes urgency watchdog install` to refresh the owned launcher.
+   run `hermes urgency watchdog install` once to refresh the owned launcher. It keeps
+   the existing job and replaces a stale launcher only if its bytes still match
+   the install receipt. An edited launcher is preserved and returns `INSTALL_CONFLICT`.
    An already-installed launcher also exits quietly if the plugin is disabled/removed.
 
 Troubleshooting: `STORE_BUSY` permits a bounded retry after the other writer ends.
