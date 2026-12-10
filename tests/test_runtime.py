@@ -772,12 +772,15 @@ class RuntimeTests(unittest.TestCase):
             calls.append((argv, options, time.time()))
             if 'plugins' in argv:
                 return SimpleNamespace(returncode=0, stdout=json.dumps(
-                    [{'name': 'hermes-urgency-engine', 'status': 'enabled'}]))
+                    [{'name': 'hermes-urgency-engine', 'status': 'enabled'}]).encode('utf-8'))
             return SimpleNamespace(returncode=0)
 
         with patch.object(launcher.subprocess, 'run', side_effect=run):
             self.assertEqual(launcher.main(), 0)
         (listing, list_options, _), (tick, options, started) = calls
+        self.assertEqual(listing[-4:], ['plugins', 'list', '--enabled', '--json'])
+        self.assertEqual(list_options['env']['HERMES_DISABLE_LAZY_INSTALLS'], '1')
+        self.assertEqual(options['env']['HERMES_DISABLE_LAZY_INSTALLS'], '1')
         cold_start = 20  # measured worst Hermes CLI start on Windows
         self.assertGreaterEqual(list_options['timeout'], 2 * cold_start)
         self.assertEqual(tick[-3:], ['urgency', 'watchdog', 'tick'])

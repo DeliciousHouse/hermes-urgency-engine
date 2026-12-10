@@ -1,6 +1,7 @@
 """Owned no-agent cron launcher. No plugin imports or absolute source paths."""
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -13,27 +14,47 @@ TICK_TIMEOUT = 180
 TICK_RESERVE = 40
 
 
+def cli_python():
+    # Windows cron may run the script on base Python with the gateway venv
+    # overlaid. Its CLI needs the actual venv, not the base interpreter.
+    if sys.platform == 'win32' and sys.prefix == sys.base_prefix and (venv := os.environ.get('VIRTUAL_ENV')):
+        root = Path(venv)
+        python = root / 'Scripts' / 'python.exe'
+        if str(root / 'Lib' / 'site-packages') in sys.path and python.is_file():
+            return str(python)
+    return sys.executable
+
+
 def main():
-    command = [sys.executable, '-m', 'hermes_cli.main']
+    command = [cli_python(), '-m', 'hermes_cli.main']
+    # A watchdog must use the committed dependencies, not finish an update.
+    env = dict(os.environ, HERMES_DISABLE_LAZY_INSTALLS='1')
+    phase = 'plugin listing'
     try:
-        result = subprocess.run(command + ['plugins', 'list', '--json'], capture_output=True,
-                                text=True, timeout=LIST_TIMEOUT, check=False)
+        # Filter before catalog annotation; disabled rows can exhaust the list timeout.
+        result = subprocess.run(command + ['plugins', 'list', '--enabled', '--json'], capture_output=True,
+                                timeout=LIST_TIMEOUT, check=False, env=env)
         if result.returncode:
+            phase += f' (exit {result.returncode})'
             raise ValueError('listing failed')
         # The host prints a friendly message rather than [] with zero plugins.
-        if result.stdout.strip().startswith('No plugins installed.'):
+        if result.stdout.strip().startswith(b'No plugins installed.'):
             return 0
         plugins = json.loads(result.stdout)
-        if not isinstance(plugins, list):
+        if not isinstance(plugins, list) or any(
+            not isinstance(p, dict) or not isinstance(p.get('name'), str)
+            or not isinstance(p.get('status'), str) for p in plugins
+        ):
             raise ValueError('invalid listing')
         if not any(p.get('name') == 'hermes-urgency-engine' and p.get('status') == 'enabled' for p in plugins):
             return 0
         deadline = time.time() + TICK_TIMEOUT - TICK_RESERVE
-        env = dict(os.environ, URGENCY_ENGINE_TICK_DEADLINE=repr(deadline))
+        env = dict(env, URGENCY_ENGINE_TICK_DEADLINE=repr(deadline))
+        phase = 'tick'
         return subprocess.run(command + ['urgency', 'watchdog', 'tick'], timeout=TICK_TIMEOUT,
                               check=False, env=env).returncode
-    except (subprocess.TimeoutExpired, OSError, ValueError):
-        print('Urgency watchdog launcher failed: inspect plugin/cron health; no recovery action executed.', file=sys.stderr)
+    except (subprocess.TimeoutExpired, OSError, ValueError) as exc:
+        print(f'Urgency watchdog launcher failed during {phase}: {type(exc).__name__}.', file=sys.stderr)
         return 1
 
 
