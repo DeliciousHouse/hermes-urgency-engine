@@ -212,13 +212,19 @@ class RuntimeTests(unittest.TestCase):
             document['task'].pop('current_run_id')
             self.assertNotIn('current_run_id', json.loads(command()[1])['data']['task'])
             for changes in (dict(kanban_sync_enabled=False), dict(kanban_bindings=[]),
-                            dict(kanban_bindings=[dict(binding, board='other')]),
-                            dict(kanban_bindings=[binding, dict(binding, tenant='other')])):
+                            dict(kanban_bindings=[dict(binding, board='other')])):
                 self.ctx.settings.update(kanban_sync_enabled=True, kanban_bindings=[binding])
                 self.ctx.settings.update(changes)
                 count = len(calls)
                 self.assertEqual(command()[0], 1)
                 self.assertEqual(len(calls), count)
+            # Tenants sharing a board: the task's tenant selects its binding; an unbound tenant is refused.
+            self.ctx.settings.update(kanban_bindings=[dict(binding, tenant='other', project_id='q'), binding])
+            self.assertEqual(command()[0], 0)
+            self.ctx.settings.update(kanban_bindings=[dict(binding, tenant='other', project_id='q')])
+            code, out, err = command()
+            self.assertEqual((code, out), (1, ''))
+            self.assertEqual(json.loads(err)['error']['code'], 'SOURCE_DENIED')
             self.ctx.settings.update(kanban_sync_enabled=True, kanban_bindings=[binding])
             for dispatch_failure in (None, lambda *a: (_ for _ in ()).throw(RuntimeError('PRIVATE'))):
                 self.ctx.dispatch_tool = dispatch_failure
