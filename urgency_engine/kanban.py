@@ -21,7 +21,8 @@ from .ledger import LedgerError, _id, _json, _integer, _text
 
 DEFAULTS = dict(kanban_sync_enabled=False, kanban_bindings=[],
                 kanban_sync_seconds=60, kanban_max_tasks=10000)
-STATUSES = {'todo', 'ready', 'triage', 'running', 'blocked', 'review', 'done', 'archived'}
+# Every native Hermes Kanban status. An unknown one fails the child, which aborts the whole scan.
+STATUSES = {'todo', 'ready', 'triage', 'running', 'blocked', 'review', 'scheduled', 'done', 'archived'}
 MAX_INTENT_BYTES = 16 * 1024 * 1024
 SNAPSHOT_PHASES = ('board', 'detail')
 
