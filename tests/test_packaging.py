@@ -36,7 +36,7 @@ class PackagingTests(unittest.TestCase):
         runtime = (ROOT / 'urgency_engine' / 'runtime.py').read_text(encoding='utf-8')
         launcher = (ROOT / 'scripts' / 'watchdog.py').read_text(encoding='utf-8')
         for name, source in (("'hermes-urgency-engine-watchdog.py'", runtime), ("'hermes_cli.main'", launcher),
-                             ("'plugins', 'list', '--json'", launcher), ("'urgency', 'watchdog', 'tick'", launcher)):
+                             ("'plugins', 'list', '--enabled', '--json'", launcher), ("'urgency', 'watchdog', 'tick'", launcher)):
             with self.subTest(name=name):
                 self.assertIn(name, source)
                 self.assertIn(name.strip("'").replace("', '", ' '), readme)
