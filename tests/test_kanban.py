@@ -614,6 +614,16 @@ class ProjectionTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertTrue(all(v is None for v in kanban.project(bad, BINDING, NOW, str)['worker'].values()))
 
+    def test_projection_accepts_every_native_status(self):
+        """protects=whole-scan liveness; fails_when=a native status (scheduled) is refused and
+        aborts every scan; why_new=Hermes core added scheduled; seam=CLI document; no_claim=scheduling semantics.
+        """
+        for status in ('todo', 'ready', 'triage', 'running', 'blocked', 'review', 'scheduled', 'done', 'archived'):
+            with self.subTest(status=status):
+                document = dict(task=dict(id='task', tenant='synthetic', title='Deliver',
+                                         status=status, assignee=None, priority=0), parents=[], runs=[])
+                self.assertEqual(kanban.project(document, BINDING, NOW, str)['status'], status)
+
     def test_projection_does_not_promote_claims_or_polling_time(self):
         """protects=claim boundary; fails_when=poll becomes heartbeat;
         why_new=canonical projection; seam=CLI document; no_claim=semantic acceptance.
