@@ -723,9 +723,10 @@ class Runtime:
         from .kanban import fail, project, _id
         cfg = self.kanban_config()
         bindings = [b for b in cfg['kanban_bindings'] if b['board'] == board]
-        if not cfg['kanban_sync_enabled'] or len(bindings) != 1:
+        if not cfg['kanban_sync_enabled'] or not bindings:
             fail('binding', 'SOURCE_DENIED')
-        binding, = bindings
+        # Several tenants may share a board; the task's own tenant picks its binding below.
+        binding = bindings[0]
         _id(task_id, 'task_id')
         if transport_phases:
             print('@urgency:board', flush=True)
@@ -757,7 +758,8 @@ class Runtime:
         task = document.get('task')
         if not isinstance(task, dict) or task.get('id') != task_id:
             fail('task')
-        if task.get('tenant') != binding['tenant']:
+        binding = next((b for b in bindings if b['tenant'] == task.get('tenant')), None)
+        if binding is None:
             fail('tenant', 'SOURCE_DENIED')
         # Only scalar source facts cross the child boundary. Private task text,
         # histories and event payloads are never rendered or persisted.
